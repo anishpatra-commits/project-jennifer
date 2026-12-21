@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#03060a" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>JENNIFER — Emotional AI Companion & Command Center</title>
-    <link rel="stylesheet" href="/styles.css?v=15" />
+    <link rel="stylesheet" href="/styles.css?v=16" />
   </head>
   <body>
     <div class="liquid-bg jennifer-fullscreen-bg" aria-hidden="true">
@@ -22,52 +22,12 @@
     </div>
 
     <div class="app-shell">
-      <!-- Minimal Liquid-Glass Topbar -->
-      <header class="glass-topbar">
-        <div class="brand">
-          <div class="brand-dot" aria-hidden="true"></div>
-          <div>
-            <h1>JENNIFER</h1>
-            <p class="subtitle">
-              <span id="todayLabel">—</span> · <span id="moodHeadline">Mood: Devoted</span>
-            </p>
-          </div>
-        </div>
-
-        <div class="topbar-controls">
-          <span id="brainBadge" class="glass-pill pill-cyan">Brain: —</span>
-          <span id="wsBadge" class="glass-pill pill-offline">● CONNECTING</span>
-          <button id="openFloatBarBtn" type="button" class="glass-pill pill-cyan" style="cursor:pointer;" title="Pop out always-on-top floating command bar over other tabs & apps">📌 Float</button>
-          <button id="clearChatBtn" type="button" class="glass-pill pill-cyan" style="cursor:pointer;" title="Clear chat history">🗑️ Clear</button>
-          <button id="openSettingsBtn" type="button" class="glass-icon-btn" title="Settings & Connections" aria-label="Settings">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
-            </svg>
-          </button>
-        </div>
-      </header>
-
       <div id="liveAlertsContainer" class="alerts-wrap"></div>
 
-      <!-- Main Chat-First Liquid Glass Stage -->
+      <!-- Main Full-Screen Transparent Stage -->
       <main id="hologramCard" class="glass-stage">
-        <div class="holo-header">
-          <div class="holo-avatar-group">
-            <div class="holo-portrait-wrap">
-              <div class="holo-aura-ring"></div>
-              <img src="/assets/jennifer-holo.jpg?v=2" alt="Jennifer Hologram Portrait" class="holo-portrait" />
-            </div>
-            <div class="holo-identity">
-              <div class="holo-title-row">
-                <span class="holo-name">JENNIFER</span>
-                <span id="holoMoodChip" class="glass-pill pill-rose">♥ Devoted</span>
-              </div>
-              <p id="holoEmpathyWhisper" class="holo-whisper">"Right here with you—just tell me what you need."</p>
-            </div>
-          </div>
-
-          <!-- Voice & Wake Pill -->
+        <div class="holo-header holo-header-minimal">
+          <!-- Voice Pill & Settings Only -->
           <div class="holo-pill-bar">
             <button id="holoMicBtn" type="button" class="holo-pill-icon" title="Speak to Jennifer">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
@@ -96,9 +56,16 @@
               </svg>
             </button>
           </div>
+
+          <button id="openSettingsBtn" type="button" class="glass-icon-btn" title="Settings & Connections" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </svg>
+          </button>
         </div>
 
-        <p id="holoMicHint" class="holo-mic-hint"></p>
+        <p id="holoMicHint" class="holo-mic-hint hidden"></p>
 
         <!-- Inline Confirm-Before-Act Banner (hidden unless pending actions exist) -->
         <div id="holoPendingInline" class="pending-inline hidden"></div>
@@ -128,6 +95,12 @@
         </div>
 
         <div class="modal-section">
+          <div class="modal-row" style="margin-bottom:8px;">
+            <span id="brainBadge" class="glass-pill pill-cyan">Brain: —</span>
+            <span id="wsBadge" class="glass-pill pill-offline">● CONNECTING</span>
+            <button id="openFloatBarBtn" type="button" class="btn-glass">📌 Float Bar</button>
+            <button id="clearChatBtn" type="button" class="btn-glass">🗑️ Clear Chat</button>
+          </div>
           <div class="modal-row">
             <span id="voiceBadge" class="glass-pill pill-rose">Voice: Female</span>
             <select id="voicePresetSelect" title="Jennifer Voice Style">
@@ -217,6 +190,6 @@
       </div>
     </div>
 
-    <script src="/app.js?v=15"></script>
+    <script src="/app.js?v=16"></script>
   </body>
 </html>
