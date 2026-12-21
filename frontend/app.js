@@ -308,16 +308,19 @@ async function loadDashboard() {
       const isVid = d.bg_media.endsWith(".mp4") || d.bg_media.endsWith(".webm");
       const v = document.getElementById("jenniferBgVideo");
       const g = document.getElementById("jenniferBgAnim");
+      const staticImg = document.querySelector(".fullscreen-holo-img");
       if (isVid && v) {
         if (!v.src.endsWith(d.bg_media)) {
           v.src = d.bg_media;
           v.classList.remove("hidden");
+          if (staticImg) staticImg.classList.add("hidden");
           v.play().catch(() => {});
         }
       } else if (!isVid && g) {
         if (!g.src.endsWith(d.bg_media)) {
           g.src = d.bg_media;
           g.classList.remove("hidden");
+          if (staticImg) staticImg.classList.add("hidden");
         }
       }
     }
