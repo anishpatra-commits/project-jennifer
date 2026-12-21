@@ -1,0 +1,14 @@
+{
+  "name": "jennifer-whatsapp-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.0.2",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4"
+  }
+}

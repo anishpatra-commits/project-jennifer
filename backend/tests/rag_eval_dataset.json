@@ -1,0 +1,16 @@
+[
+  {
+    "question": "What is the quarterly revenue target and budget owner in the Q4 launch plan?",
+    "ground_truth": "The Q4 launch plan targets $420,000 in quarterly revenue owned by Anish.",
+    "contexts": [
+      "Q4 Launch Plan quarterly revenue target is $420,000 managed by Anish."
+    ]
+  },
+  {
+    "question": "What database engine and fusion method does Jennifer use for Hybrid RAG?",
+    "ground_truth": "Jennifer uses Qdrant hybrid dense and sparse BM25 vectors merged with Reciprocal Rank Fusion (RRF).",
+    "contexts": [
+      "Qdrant hybrid dense and sparse BM25 vectors merged with Reciprocal Rank Fusion (RRF)."
+    ]
+  }
+]

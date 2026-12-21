@@ -1,0 +1,27 @@
+# Secrets & databases
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.bak
+.ultron_master.key
+
+# Runtime state, profiles, auth sessions & vector indexes
+data/
+backend/data/
+logs/
+
+# Dependencies, caches & large vendored repos
+.venv/
+venv/
+node_modules/
+whatsapp-bridge/node_modules/
+vendor/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+Thumbs.db

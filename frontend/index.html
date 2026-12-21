@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#03060a" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>JENNIFER — Emotional AI Companion & Command Center</title>
+    <link rel="stylesheet" href="/styles.css?v=14" />
+  </head>
+  <body>
+    <div class="liquid-bg jennifer-fullscreen-bg" aria-hidden="true">
+      <img src="/assets/jennifer-holo.jpg?v=2" alt="" class="fullscreen-holo-img" />
+      <video id="jenniferBgVideo" class="fullscreen-media hidden" autoplay loop muted playsinline></video>
+      <img id="jenniferBgAnim" src="" alt="" class="fullscreen-media hidden" />
+      <canvas id="celestialCanvas" class="celestial-canvas"></canvas>
+      <div class="celestial-halo"></div>
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+      <div class="orb orb-3"></div>
+      <div class="fullscreen-vignette"></div>
+    </div>
+
+    <div class="app-shell">
+      <!-- Minimal Liquid-Glass Topbar -->
+      <header class="glass-topbar">
+        <div class="brand">
+          <div class="brand-dot" aria-hidden="true"></div>
+          <div>
+            <h1>JENNIFER</h1>
+            <p class="subtitle">
+              <span id="todayLabel">—</span> · <span id="moodHeadline">Mood: Devoted</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <span id="brainBadge" class="glass-pill pill-cyan">Brain: —</span>
+          <span id="wsBadge" class="glass-pill pill-offline">● CONNECTING</span>
+          <button id="openFloatBarBtn" type="button" class="glass-pill pill-cyan" style="cursor:pointer;" title="Pop out always-on-top floating command bar over other tabs & apps">📌 Float</button>
+          <button id="clearChatBtn" type="button" class="glass-pill pill-cyan" style="cursor:pointer;" title="Clear chat history">🗑️ Clear</button>
+          <button id="openSettingsBtn" type="button" class="glass-icon-btn" title="Settings & Connections" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div id="liveAlertsContainer" class="alerts-wrap"></div>
+
+      <!-- Main Chat-First Liquid Glass Stage -->
+      <main id="hologramCard" class="glass-stage">
+        <div class="holo-header">
+          <div class="holo-avatar-group">
+            <div class="holo-portrait-wrap">
+              <div class="holo-aura-ring"></div>
+              <img src="/assets/jennifer-holo.jpg?v=2" alt="Jennifer Hologram Portrait" class="holo-portrait" />
+            </div>
+            <div class="holo-identity">
+              <div class="holo-title-row">
+                <span class="holo-name">JENNIFER</span>
+                <span id="holoMoodChip" class="glass-pill pill-rose">♥ Devoted</span>
+              </div>
+              <p id="holoEmpathyWhisper" class="holo-whisper">"Right here with you—just tell me what you need."</p>
+            </div>
+          </div>
+
+          <!-- Voice & Wake Pill -->
+          <div class="holo-pill-bar">
+            <button id="holoMicBtn" type="button" class="holo-pill-icon" title="Speak to Jennifer">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" y1="19" x2="12" y2="22" />
+              </svg>
+            </button>
+
+            <button id="holoWakeBtn" type="button" class="holo-pill-icon" title="Wake Word 'Hey Jen': OFF">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 3c4.97 0 9 3.58 9 8 0 2.09-.9 3.99-2.38 5.42L19 21l-4.18-1.67A10.1 10.1 0 0 1 12 19c-4.97 0-9-3.58-9-8s4.03-8 9-8Z" />
+                <path d="M8.5 11h.01" /><path d="M12 11h.01" /><path d="M15.5 11h.01" />
+              </svg>
+            </button>
+
+            <div class="holo-pill-center">
+              <span id="holoWave" class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span id="holoVoiceLabel">Jennifer is waiting</span>
+            </div>
+
+            <button id="holoPowerBtn" type="button" class="holo-pill-icon active" title="Toggle Jennifer's voice">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
+                <line x1="12" y1="2" x2="12" y2="12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <p id="holoMicHint" class="holo-mic-hint"></p>
+
+        <!-- Inline Confirm-Before-Act Banner (hidden unless pending actions exist) -->
+        <div id="holoPendingInline" class="pending-inline hidden"></div>
+
+        <!-- Clean Scrollable Chat Feed -->
+        <div id="holoChatFeed" class="holo-chat-feed"></div>
+
+        <!-- Attachments + Liquid-Glass Composer -->
+        <div id="holoAttachBar" class="attach-bar"></div>
+        <form id="holoCommandForm" class="glass-composer">
+          <input id="holoFileInput" type="file" multiple accept="image/*,video/*,.pdf,.txt,.md,.doc,.docx,.csv,.json,.py" hidden />
+          <input id="holoFolderInput" type="file" webkitdirectory directory multiple hidden />
+          <button id="attachFileBtn" type="button" class="attach-icon-btn" title="Attach image, video, or document">📎</button>
+          <button id="attachFolderBtn" type="button" class="attach-icon-btn" title="Attach folder">📁</button>
+          <input id="holoCommandInput" type="text" placeholder="Ask Jennifer anything (Flow Shorts, Chrome, web tasks, diagrams, WhatsApp, memory)..." autocomplete="off" />
+          <button type="submit" class="btn-liquid-send">Send</button>
+        </form>
+      </main>
+    </div>
+
+    <!-- Compact Liquid-Glass Settings Modal (one-time setup only) -->
+    <div id="settingsModal" class="glass-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Jennifer Settings">
+      <div class="glass-modal">
+        <div class="modal-head">
+          <h2>Settings &amp; Connections</h2>
+          <button id="closeSettingsBtn" type="button" class="glass-icon-btn" aria-label="Close settings">✕</button>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-row">
+            <span id="voiceBadge" class="glass-pill pill-rose">Voice: Female</span>
+            <select id="voicePresetSelect" title="Jennifer Voice Style">
+              <option value="en-US-AnaNeural">Cute &amp; Sweet (Ana)</option>
+              <option value="en-US-AvaNeural">Soft &amp; Youthful (Ava)</option>
+              <option value="en-US-EmmaNeural">Cheerful &amp; Bubbly (Emma)</option>
+              <option value="en-US-JennyNeural">Warm &amp; Gentle (Jenny)</option>
+            </select>
+            <button id="holoAutonomyBtn" type="button" class="btn-glass">Confirm-Before-Act</button>
+          </div>
+          <div id="holoGuardrailBanner" class="banner-safe"></div>
+        </div>
+
+        <form id="brainConfigForm" class="modal-section stack-form">
+          <div class="modal-head">
+            <label class="modal-label" style="margin:0;">AI Brain &amp; API Key</label>
+            <span id="geminiKeyStatusPill" class="glass-pill pill-cyan">Checking...</span>
+          </div>
+          <div class="modal-row">
+            <select id="brainProviderSelect">
+              <option value="auto">Auto (Gemini → Ollama)</option>
+              <option value="gemini">Gemini API</option>
+              <option value="ollama">Local Ollama</option>
+              <option value="local">Offline Rules</option>
+            </select>
+            <input id="ollamaModelInput" type="text" placeholder="Ollama model (e.g. qwen3:4b)" />
+          </div>
+          <div class="modal-row">
+            <input id="geminiKeyInput" type="password" autocomplete="off" placeholder="Gemini API Key (AIza...)" />
+            <button type="submit" class="btn-liquid-send">Save Brain</button>
+          </div>
+          <div class="modal-head" style="margin-top:6px;">
+            <label class="modal-label" style="margin:0;font-size:12px;">Voice STT (Groq Free Whisper)</label>
+            <span id="groqKeyStatusPill" class="glass-pill pill-cyan">Local Whisper</span>
+          </div>
+          <div class="modal-row">
+            <input id="groqKeyInput" type="password" autocomplete="off" placeholder="Groq Free Whisper Key (gsk_...) — optional ~250ms voice" />
+          </div>
+          <div id="brainFeedback" class="item-meta"></div>
+        </form>
+
+        <div class="modal-section">
+          <div class="modal-head" style="margin-bottom:8px;">
+            <label class="modal-label" style="margin:0;">Browser &amp; Google / YouTube</label>
+            <span id="googleOAuthStatusPill" class="glass-pill pill-cyan">Checking...</span>
+          </div>
+          <div class="modal-row">
+            <span id="chromeStatusPill" class="glass-pill pill-cyan">Chrome Ready</span>
+            <button id="launchChromeBtn" type="button" class="btn-glass">Launch Chrome</button>
+            <button id="openYtStudioBtn" type="button" class="btn-glass">YT Studio</button>
+          </div>
+          <details style="margin-top:8px;">
+            <summary class="item-meta" style="cursor:pointer;">Google / YouTube OAuth2 Setup</summary>
+            <form id="googleOAuthSetupForm" class="stack-form" style="margin-top:6px;">
+              <input id="gClientIdInput" type="text" placeholder="Google Cloud OAuth Client ID" required />
+              <input id="gClientSecretInput" type="password" autocomplete="off" placeholder="Google Cloud OAuth Client Secret" required />
+              <button type="submit" class="btn-glass">Save &amp; Authorize Google/YouTube</button>
+            </form>
+          </details>
+        </div>
+
+        <div class="modal-section">
+          <div class="modal-head" style="margin-bottom:8px;">
+            <label class="modal-label" style="margin:0;">Hybrid RAG &amp; Storage Sync</label>
+            <span id="ragStatusPill" class="glass-pill pill-cyan">Checking...</span>
+          </div>
+          <div class="modal-row">
+            <span id="ragMetaText" class="item-meta" style="flex:1;">Qdrant dense + BM25 index</span>
+            <button id="ragReindexBtn" type="button" class="btn-glass">Reindex Storage</button>
+          </div>
+        </div>
+
+        <div class="modal-section">
+          <label class="modal-label">WhatsApp Bridge</label>
+          <div class="modal-row">
+            <span id="waStatusPill" class="glass-pill pill-cyan">Offline</span>
+            <button id="waConnectBtn" type="button" class="btn-glass">Connect QR</button>
+            <button id="waLogoutBtn" type="button" class="btn-glass">Logout</button>
+          </div>
+          <form id="waPairCodeForm" class="modal-row" style="margin-top:6px;">
+            <input id="waPairPhoneInput" type="text" placeholder="Phone with country code (e.g. 919876543210)" />
+            <button id="waPairCodeBtn" type="submit" class="btn-glass">Pair Code</button>
+          </form>
+          <div id="waQrWrap" class="hidden" style="text-align:center;margin-top:8px;"></div>
+          <div id="commSendFeedback" class="item-meta"></div>
+        </div>
+      </div>
+    </div>
+
+    <script src="/app.js?v=14"></script>
+  </body>
+</html>
