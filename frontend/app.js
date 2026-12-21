@@ -154,7 +154,7 @@ function renderChatHistory(history) {
   const feed = document.getElementById("holoChatFeed");
   if (!feed) return;
   if (!history || !history.length) {
-    feed.innerHTML = `<p class="empty-msg">Say or type anything—Flow 9:16 Shorts, Chrome tabs, diagrams, web tasks, WhatsApp, or memory.</p>`;
+    feed.innerHTML = "";
     return;
   }
   feed.innerHTML = history
