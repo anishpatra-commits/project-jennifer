@@ -162,3 +162,9 @@ Documented transparently from [JENNIFER_AUDIT_REPORT.md](JENNIFER_AUDIT_REPORT.m
 - **Ephemeral In-Memory Job State:** Google OAuth CSRF `state` sets and active Google Flow background jobs reset across backend restarts.
 - **Unindexed Default Roots:** `RAG_STORAGE_DIRS` defaults to blank in `.env` until configured by the user.
 - **Hard OS / Platform Limits:** Direct cellular phone-call audio injection (`answer_phone_call`), silent unauthenticated web-portal uploads, or accessing protected Chrome/Gmail profiles without explicit CDP debugging or user OAuth consent are outside software scope.
+
+---
+
+## License
+
+This project is licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) for full terms.
