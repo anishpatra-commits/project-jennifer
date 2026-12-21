@@ -11,6 +11,7 @@ from langgraph.graph import END, StateGraph
 from app.connectors.browser_connector import BrowserConnector
 from app.core.config import get_settings
 from app.providers.llm_provider import GeminiProvider, get_stored_brain_config, resolve_llm_provider
+from app.rag.intent import classify_intent
 from app.rag.reranker import CrossEncoderReranker
 from app.rag.security import (
     build_local_citations,
@@ -20,16 +21,6 @@ from app.rag.security import (
     wrap_untrusted_web_context,
 )
 from app.rag.store import HybridVectorStore
-
-_ACTION_INTENT_RE = re.compile(
-    r"^\s*(?:please\s+)?(?:"
-    r"(?:add|create|complete|finish)\s+(?:a\s+)?(?:task|reminder|exam|project|folder)|"
-    r"(?:generate|build)\s+(?:my\s+)?(?:daily\s+)?(?:checklist|schedule)|"
-    r"(?:open|close|pause|stop|resume|mute|unmute)\s+(?:youtube|chatgpt|flow|gmail|whatsapp|chrome|tab|music|video)|"
-    r"(?:turn\s+(?:on|off)|enable|disable)\s+(?:trusted|confirm)"
-    r")\b",
-    re.IGNORECASE,
-)
 
 _CURRENT_WEB_HINT_RE = re.compile(
     r"\b(?:today|latest|current|recent|news|2025|2026|2027|price|weather|stock|release|update|who won|score|trending)\b",
@@ -98,7 +89,7 @@ class CorrectiveRAGEngine:
 
     async def _node_intent_router(self, state: RAGGraphState) -> dict[str, Any]:
         q = (state.get("query") or "").strip()
-        is_action = bool(_ACTION_INTENT_RE.match(q)) and not state.get("force_web", False)
+        is_action = classify_intent(q) != "rag" and not state.get("force_web", False)
         return {
             "route_mode": "action" if is_action else "rag",
             "rewritten_query": q,

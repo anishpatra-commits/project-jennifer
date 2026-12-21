@@ -382,6 +382,16 @@ class LocalRuleProvider:
         elif any(k in lower for k in ("stop music", "stop the music", "stop song", "stop playing", "pause music", "pause the music", "pause song", "close youtube")):
             act = "stop" if "stop" in lower else ("close" if "close" in lower else "pause")
             calls.append(ToolCall("chrome_tab_action", {"action": act}))
+        elif "full screen" in lower or "fullscreen" in lower:
+            calls.append(ToolCall("chrome_tab_action", {"action": "fullscreen"}))
+        elif re.search(r"\blike\s+(?:it|this|the\s+video|video)\b", lower):
+            calls.append(ToolCall("chrome_tab_action", {"action": "like"}))
+        elif "subscribe" in lower:
+            calls.append(ToolCall("chrome_tab_action", {"action": "subscribe"}))
+        elif "skip ad" in lower:
+            calls.append(ToolCall("chrome_tab_action", {"action": "skip_ad"}))
+        elif any(k in lower for k in ("scroll down", "scroll up")):
+            calls.append(ToolCall("chrome_tab_action", {"action": "scroll", "query_or_target": "up" if "up" in lower else "down"}))
         elif any(k in lower for k in ("flow", "floe", "9:16", "watermark")) and any(k in lower for k in ("video", "short", "shorts", "asmr", "post", "publish")):
             privacy = "public" if "public" in lower else ("unlisted" if "unlisted" in lower else "private")
             calls.append(ToolCall("automate_flow_to_youtube_shorts", {"subject_name": text[:40], "privacy_status": privacy}))

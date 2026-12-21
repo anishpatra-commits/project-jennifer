@@ -17,6 +17,7 @@ from app.providers.llm_provider import (
     resolve_failover_provider,
     resolve_llm_provider,
 )
+from app.rag.intent import classify_intent, should_run_rag
 from app.services.autonomy_service import AutonomyService
 from app.services.content_pipeline import patch_flow_video, prepare_thumbnail
 from app.services.diagram_service import DiagramService
@@ -429,11 +430,14 @@ TOOL_DECLARATIONS: list[dict[str, Any]] = [
     },
     {
         "name": "chrome_tab_action",
-        "description": "Control an open Chrome tab: read clickable links/text, type & search in the page search box, click a link/button/video, scroll, or pause/stop/play/mute/close music/videos.",
+        "description": "Control an open Chrome tab: read clickable links/text, type & search in the page search box, click a link/button/video, scroll, pause/stop/play/mute/close media, or control YouTube (fullscreen, exit_fullscreen, like, dislike, subscribe, unsubscribe, next, previous, skip_ad, theater, captions, volume_up, volume_down, refresh, back, forward).",
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "action": {"type": "STRING", "description": "read, search, click, scroll, pause, stop, play, resume, mute, unmute, or close"},
+                "action": {
+                    "type": "STRING",
+                    "description": "read, search, click, scroll, pause, stop, play, resume, mute, unmute, fullscreen, exit_fullscreen, like, dislike, subscribe, unsubscribe, next, previous, skip_ad, theater, captions, volume_up, volume_down, refresh, back, forward, or close",
+                },
                 "query_or_target": {"type": "STRING", "description": "Search text, click target ('first video', link text), or scroll direction ('down'/'up')"},
                 "tab_id": {"type": "STRING", "description": "Optional specific Chrome tab ID"},
             },
@@ -623,22 +627,8 @@ class OrchestratorService:
                 "auto_memories_saved": 0,
             }
 
-        # Automatic Hybrid RAG + Corrective Web Search for knowledge, file, and current-fact questions
-        low_msg = message.lower().strip(" .!?")
-        is_casual_or_action = (
-            low_msg in ("hi", "hello", "hey", "how are you", "who are you", "good morning", "good night", "bye")
-            or bool(
-                re.search(
-                    r"\b(?:send\s+(?:an?\s+)?(?:email|mail|whatsapp|sms)|remember\s+that|note\s+that|"
-                    r"add\s+(?:a\s+)?(?:task|reminder|exam|project)|delete\s+|rename\s+|move\s+|copy\s+|"
-                    r"organize\s+|open\s+|close\s+|check\s+my\s+email|read\s+email|whatsapp|"
-                    r"search\s+google\b|^i\s+(?:prefer|like|love|hate|study|work)\b)\b",
-                    low_msg,
-                )
-            )
-            or len(low_msg.split()) <= 2
-        )
-        if self.rag_engine is not None and not is_casual_or_action and not attachments:
+        # Automatic Hybrid RAG + Corrective Web Search ONLY for knowledge, file, and current-fact questions
+        if self.rag_engine is not None and not attachments and should_run_rag(message):
             try:
                 rag_res = await self.rag_engine.query(message)
                 if rag_res.get("route_mode") == "rag" and (
@@ -928,6 +918,8 @@ class OrchestratorService:
         text = re.sub(r"\s+", " ", (message or "")).strip()
         if not text:
             return None
+        if classify_intent(text) == "rag":
+            return None
         lower = text.lower().strip(" .!?")
 
         # Fast-path: clear/delete chat history
@@ -1140,15 +1132,33 @@ class OrchestratorService:
             return "Opened your Google Flow tool for you.", [open_res]
 
         m_play = re.match(
-            r"^(?:please\s+|can you\s+)?(?:open\s+youtube\s+and\s+)?play\s+(?:the\s+)?(?:song\s+|music\s+|track\s+|video\s+)?(.+?)$",
+            r"^(?:please\s+|can you\s+)?(?:open\s+(?:the\s+)?(?:youtube|yotube)(?:\s*,\s*|\s+and\s+|\s+)?)?play\s+(?:the\s+)?(?:song\s+|music\s+|track\s+|video\s+)?(.+?)$",
             text,
             re.IGNORECASE,
         )
         if m_play:
+            raw_play_body = m_play.group(1).strip()
+            followup_pattern = re.compile(
+                r"(?:,|\band\b|\bthen\b)\s*(?:please\s+)?(?:"
+                r"(?:make|put|set|switch)\s+(?:it|this|the\s+video|video)?\s*(?:to\s+|in\s+)?full[\s-]*screen|"
+                r"full[\s-]*screen(?:\s+it)?|"
+                r"like(?:\s+it|\s+this|\s+the\s+video)?|"
+                r"subscribe(?:\s+(?:to\s+)?(?:it|this|the\s+channel))?|"
+                r"skip\s+ad|"
+                r"mute(?:\s+it)?|unmute(?:\s+it)?|"
+                r"theater\s+mode|theatre\s+mode"
+                r")\b.*$",
+                re.IGNORECASE,
+            )
+            followup_tail = ""
+            m_tail = followup_pattern.search(raw_play_body)
+            if m_tail:
+                followup_tail = m_tail.group(0)
+                raw_play_body = raw_play_body[: m_tail.start()].strip(" ,.!?")
             query = re.sub(
                 r"\s+(?:on|in)\s+(?:the\s+)?(?:existing|same|current|this)?\s*(?:youtube\s+tab|youtube|chrome\s+tab|chrome|tab)\s*$",
                 "",
-                m_play.group(1),
+                raw_play_body,
                 flags=re.IGNORECASE,
             ).strip(" .!?\"'")
             if query and len(query) >= 2 and query.lower() not in (
@@ -1159,13 +1169,116 @@ class OrchestratorService:
                 vids = (yt_res.get("result") or {}).get("videos") or []
                 top_url = (yt_res.get("result") or {}).get("top_video_url") or ""
                 top_title = vids[0].get("title", query) if vids else query
+                target_open = top_url or f"https://www.youtube.com/results?search_query={query.replace(' ', '+')}"
+                open_res = await self._dispatch_tool(ToolCall("open_in_chrome", {"url_or_query": target_open, "read_content": False}))
+                tools_ran = [yt_res, open_res]
+                followup_notes: list[str] = []
+                if followup_tail and (open_res.get("result") or {}).get("cdp_connected"):
+                    import asyncio
+                    await asyncio.sleep(1.4)
+                    for clause in re.split(r"[,;]+|\s+(?:and|then)\s+", followup_tail.lower()):
+                        act_spec = self._map_clause_to_tab_action(clause)
+                        if act_spec:
+                            act_name, act_target = act_spec
+                            act_res = await self._dispatch_tool(
+                                ToolCall("chrome_tab_action", {"action": act_name, "query_or_target": act_target})
+                            )
+                            tools_ran.append(act_res)
+                            if (act_res.get("result") or {}).get("ok"):
+                                followup_notes.append(act_name.replace("_", " "))
                 if top_url:
-                    open_res = await self._dispatch_tool(ToolCall("open_in_chrome", {"url_or_query": top_url, "read_content": False}))
-                    return f"Playing {top_title} for you now.", [yt_res, open_res]
-                search_url = f"https://www.youtube.com/results?search_query={query.replace(' ', '+')}"
-                open_res = await self._dispatch_tool(ToolCall("open_in_chrome", {"url_or_query": search_url, "read_content": False}))
-                return f"Opened YouTube search for {query}.", [yt_res, open_res]
+                    extra = f" ({', '.join(followup_notes)})" if followup_notes else ""
+                    return f"Playing {top_title} for you now{extra}.", tools_ran
+                return f"Opened YouTube search for {query}.", tools_ran
 
+        # Multi-action YouTube / Chrome tab controls (e.g. "make video full screen, like it and subscribe")
+        clause_list = [c.strip() for c in re.split(r"[,;]+|\s+(?:and\s+then|and|then)\s+", lower) if c.strip()]
+        if clause_list:
+            mapped_actions: list[tuple[str, str]] = []
+            all_mapped = True
+            for cl in clause_list:
+                act_spec = self._map_clause_to_tab_action(cl)
+                if not act_spec:
+                    all_mapped = False
+                    break
+                mapped_actions.append(act_spec)
+            if all_mapped and mapped_actions:
+                tab_tools: list[dict[str, Any]] = []
+                ok_labels: list[str] = []
+                err_labels: list[str] = []
+                for act_name, act_target in mapped_actions:
+                    tr_wrap = await self._dispatch_tool(
+                        ToolCall("chrome_tab_action", {"action": act_name, "query_or_target": act_target})
+                    )
+                    tab_tools.append(tr_wrap)
+                    tr = tr_wrap.get("result") or {}
+                    if tr.get("ok"):
+                        label = f"{act_name.replace('_', ' ')} (already active)" if tr.get("already") else act_name.replace("_", " ")
+                        ok_labels.append(label)
+                    else:
+                        err_labels.append(tr.get("error") or f"{act_name} failed")
+                if ok_labels and not err_labels:
+                    return f"Done: {', '.join(ok_labels)}.", tab_tools
+                if ok_labels and err_labels:
+                    return f"Completed {', '.join(ok_labels)}; note: {'; '.join(err_labels)}.", tab_tools
+                return err_labels[0], tab_tools
+
+        return None
+
+    @staticmethod
+    def _map_clause_to_tab_action(clause: str) -> tuple[str, str] | None:
+        c = re.sub(
+            r"^(?:please|can you|could you|now|just|hey jen|jennifer)\s+",
+            "",
+            (clause or "").strip(" .!?"),
+            flags=re.IGNORECASE,
+        ).strip()
+        if not c:
+            return None
+        if re.search(r"\b(?:exit|leave|close)\s+full[\s-]*screen\b", c):
+            return ("exit_fullscreen", "")
+        if re.search(r"(?:full[\s-]*screen)", c) and not re.search(r"\b(?:how|what|why|when)\b", c):
+            return ("fullscreen", "")
+        if re.match(r"^(?:hit\s+)?like(?:\s+(?:it|this|that|the\s+video|video))?$", c) or re.match(r"^like\s+(?:it|this|that|the\s+video|video)$", c):
+            return ("like", "")
+        if re.match(r"^(?:hit\s+)?dislike(?:\s+(?:it|this|that|the\s+video|video))?$", c):
+            return ("dislike", "")
+        if re.match(r"^unsubscribe(?:\s+(?:from\s+)?(?:it|this|the\s+channel|channel))?$", c):
+            return ("unsubscribe", "")
+        if re.match(r"^(?:hit\s+)?subscribe(?:\s+(?:to\s+)?(?:it|this|the\s+channel|channel))?$", c):
+            return ("subscribe", "")
+        if re.match(r"^skip(?:\s+(?:the\s+)?ad)?$", c):
+            return ("skip_ad", "")
+        if re.match(r"^(?:play\s+)?next(?:\s+(?:video|song|track))?$", c):
+            return ("next", "")
+        if re.match(r"^(?:play\s+)?(?:previous|prev)(?:\s+(?:video|song|track))?$", c):
+            return ("previous", "")
+        if re.search(r"\b(?:theater|theatre)\s+mode\b", c):
+            return ("theater", "")
+        if re.search(r"\b(?:captions|subtitles)\b", c):
+            return ("captions", "")
+        if re.match(r"^(?:volume\s+up|increase\s+volume|louder)$", c):
+            return ("volume_up", "")
+        if re.match(r"^(?:volume\s+down|decrease\s+volume|quieter)$", c):
+            return ("volume_down", "")
+        if re.match(r"^scroll\s+(up|down)$", c):
+            return ("scroll", "up" if "up" in c else "down")
+        if re.match(r"^(?:refresh|reload)(?:\s+(?:the\s+)?(?:page|tab))?$", c):
+            return ("refresh", "")
+        if re.match(r"^go\s+back$", c):
+            return ("back", "")
+        if re.match(r"^go\s+forward$", c):
+            return ("forward", "")
+        if re.match(r"^mute(?:\s+(?:it|this|video|youtube|tab|audio))?$", c):
+            return ("mute", "")
+        if re.match(r"^unmute(?:\s+(?:it|this|video|youtube|tab|audio))?$", c):
+            return ("unmute", "")
+        if re.match(r"^pause(?:\s+(?:it|this|video|youtube|tab))?$", c):
+            return ("pause", "")
+        if re.match(r"^stop(?:\s+(?:it|this|video|youtube|tab))?$", c):
+            return ("stop", "")
+        if re.match(r"^(?:resume|unpause|continue)(?:\s+(?:it|this|video|youtube|tab))?$", c):
+            return ("resume", "")
         return None
 
     async def _dispatch_tool(self, tc: ToolCall) -> dict[str, Any]:

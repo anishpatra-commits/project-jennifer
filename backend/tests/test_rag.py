@@ -231,3 +231,110 @@ def test_rag_pii_redaction_injection_sandbox_api_and_ragas_eval(tmp_path, monkey
         assert eval_report["avg_faithfulness"] >= 0.7
     finally:
         isolated_store.close()
+
+
+def test_commands_never_hijacked_by_auto_rag_and_youtube_actions_execute(tmp_path, monkeypatch):
+    from app.api import routes
+    from app.rag.intent import classify_intent, should_run_rag
+
+    # 1. Verify shared intent classifier across commands vs knowledge queries
+    action_prompts = [
+        "make video full screen, like it and subscribe",
+        "open yotube play bang bang hindi song and make it full screen",
+        "send email to Rahul saying hello",
+        "copy report.pdf to Desktop",
+        "scroll down",
+        "click the subscribe button",
+        "check my calendar for today",
+        "what did you remember about my project",
+        "draft an email to boss",
+        "search google for laptops 2026",
+        "remind me to submit the lab report",
+        "skip the ad and volume up",
+        "clear chat history",
+    ]
+    for cmd in action_prompts:
+        assert classify_intent(cmd) == "action", f"Expected action for: {cmd}"
+        assert should_run_rag(cmd) is False, f"Should not trigger RAG for: {cmd}"
+
+    rag_prompts = [
+        "What is the quarterly revenue target in the Q4 Launch Plan?",
+        "What are the latest 2026 AI model benchmarks today?",
+        "gold price news today",
+        "how do I make a YouTube video full screen?",
+        "explain how Reciprocal Rank Fusion works",
+    ]
+    for q in rag_prompts:
+        assert classify_intent(q) == "rag", f"Expected rag for: {q}"
+        assert should_run_rag(q) is True, f"Expected should_run_rag=True for: {q}"
+
+    # 2. Verify /api/command does NOT call rag_engine.query for commands and executes YouTube actions
+    rag_calls: list[str] = []
+
+    class SpyRAGEngine:
+        async def query(self, question: str, **kwargs):
+            rag_calls.append(question)
+            return {
+                "query": question,
+                "route_mode": "rag",
+                "evidence_grade": "sufficient",
+                "reply": "Grounded RAG reply",
+                "provider": "grounded-local",
+                "local_citations": [{"file_name": "q4.md", "file_path": "q4.md", "section": "Top", "snippet": "420k"}],
+                "web_citations": [],
+            }
+
+    tab_actions_seen: list[str] = []
+
+    async def fake_tab_action(self, action, query_or_target="", value="", tab_id=""):
+        tab_actions_seen.append(action)
+        return {"ok": True, "cdp_connected": True, "action": action, "tab_id": "YT1", "title": "YouTube"}
+
+    async def fake_search_yt(self, query, max_results=5):
+        return {"videos": [{"title": "Bang Bang Hindi Song", "url": "https://www.youtube.com/watch?v=bang123"}]}
+
+    async def fake_open_chrome(self, url_or_query, wait_seconds=2.5, reuse_tab=True):
+        return {"opened_in_chrome": True, "cdp_connected": True, "url": url_or_query, "tab_id": "YT1"}
+
+    monkeypatch.setattr(routes.orchestrator_service, "rag_engine", SpyRAGEngine())
+    monkeypatch.setattr(routes.browser_connector.__class__, "chrome_tab_action", fake_tab_action)
+    monkeypatch.setattr(routes.google_connector.__class__, "search_youtube", fake_search_yt)
+    monkeypatch.setattr(routes.browser_connector.__class__, "chrome_navigate_and_read", fake_open_chrome)
+
+    with TestClient(app) as client:
+        # Compound YouTube actions bypass RAG completely and run in order
+        r_yt = client.post("/api/command", json={"message": "make video full screen, like it and subscribe", "source": "text"})
+        assert r_yt.status_code == 200
+        assert rag_calls == []
+        assert tab_actions_seen == ["fullscreen", "like", "subscribe"]
+        assert [t["tool"] for t in r_yt.json()["tool_results"]] == [
+            "chrome_tab_action",
+            "chrome_tab_action",
+            "chrome_tab_action",
+        ]
+
+        # Play + fullscreen compound command does not hijack query or trigger RAG
+        tab_actions_seen.clear()
+        r_play = client.post(
+            "/api/command",
+            json={"message": "open yotube play bang bang hindi song and make it full screen", "source": "text"},
+        )
+        assert r_play.status_code == 200
+        assert rag_calls == []
+        assert "Bang Bang Hindi Song" in r_play.json()["reply"]
+        assert tab_actions_seen == ["fullscreen"]
+
+        # Action commands like send email or copy file do not trigger Auto-RAG
+        r_send = client.post("/api/command", json={"message": "send email to John saying meeting is at 5pm", "source": "text"})
+        assert r_send.status_code == 200
+        assert rag_calls == []
+
+        r_copy = client.post("/api/command", json={"message": "copy report.pdf to Desktop", "source": "text"})
+        assert r_copy.status_code == 200
+        assert rag_calls == []
+
+        # Knowledge questions STILL trigger Auto-RAG
+        r_rag = client.post("/api/command", json={"message": "What is the quarterly revenue target in the Q4 Launch Plan?", "source": "text"})
+        assert r_rag.status_code == 200
+        assert rag_calls == ["What is the quarterly revenue target in the Q4 Launch Plan?"]
+        assert r_rag.json()["local_citations"][0]["file_name"] == "q4.md"

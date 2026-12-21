@@ -364,6 +364,57 @@ class BrowserConnector:
             "clickable_items": snap.get("clickable_items", [])[:10],
         }
 
+    async def _cdp_click_point(self, ws_url: str, x: float, y: float) -> None:
+        """Dispatch a trusted left mouse click at viewport coordinates via CDP."""
+        async with websockets.connect(ws_url, open_timeout=4.0) as ws:
+            for step_id, etype in enumerate(("mouseMoved", "mousePressed", "mouseReleased"), start=1):
+                params: dict[str, Any] = {"type": etype, "x": float(x), "y": float(y)}
+                if etype != "mouseMoved":
+                    params["button"] = "left"
+                    params["clickCount"] = 1
+                await ws.send(json.dumps({"id": step_id, "method": "Input.dispatchMouseEvent", "params": params}))
+                await asyncio.wait_for(ws.recv(), timeout=3.0)
+
+    async def _cdp_click_selectors(
+        self,
+        ws_url: str,
+        selectors: list[str],
+        skip_if_label_contains: tuple[str, ...] = (),
+        skip_if_pressed: bool = False,
+    ) -> dict[str, Any]:
+        """Find first visible matching element and perform a trusted CDP mouse click."""
+        locate_js = f"""(() => {{
+          const sels = {json.dumps(selectors)};
+          const skipWords = {json.dumps([w.lower() for w in skip_if_label_contains])};
+          const checkPressed = {json.dumps(bool(skip_if_pressed))};
+          for (const sel of sels) {{
+            for (const el of document.querySelectorAll(sel)) {{
+              const r = el.getBoundingClientRect();
+              if (!r.width || !r.height) continue;
+              const txt = (el.innerText || el.getAttribute('aria-label') || el.title || '').trim();
+              const low = txt.toLowerCase();
+              if (checkPressed && el.getAttribute('aria-pressed') === 'true') {{
+                return JSON.stringify({{found: true, already: true, label: txt}});
+              }}
+              if (skipWords.length && skipWords.some(w => low.includes(w))) {{
+                return JSON.stringify({{found: true, already: true, label: txt}});
+              }}
+              el.scrollIntoView({{block: 'center'}});
+              const cr = el.getBoundingClientRect();
+              return JSON.stringify({{found: true, already: false, label: txt, x: cr.left + cr.width / 2, y: cr.top + cr.height / 2}});
+            }}
+          }}
+          return JSON.stringify({{found: false}});
+        }})()"""
+        raw = await self._cdp_eval(ws_url, locate_js)
+        info = json.loads(raw or "{}")
+        if not info.get("found"):
+            return {"found": False, "clicked": False}
+        if info.get("already"):
+            return {"found": True, "already": True, "clicked": False, "label": info.get("label", "")}
+        await self._cdp_click_point(ws_url, info["x"], info["y"])
+        return {"found": True, "already": False, "clicked": True, "label": info.get("label", "")}
+
     async def chrome_tab_action(
         self,
         action: str,
@@ -371,10 +422,26 @@ class BrowserConnector:
         value: str = "",
         tab_id: str = "",
     ) -> dict[str, Any]:
-        """Interact with an open Chrome tab beside Jennifer: read, search, click, scroll, or media pause/stop/play/mute/close."""
-        act = action.strip().lower()
+        """Interact with an open Chrome tab beside Jennifer: read, search, click, scroll, media, or YouTube player/engagement controls."""
+        act_aliases = {
+            "full_screen": "fullscreen",
+            "full screen": "fullscreen",
+            "exit_full_screen": "exit_fullscreen",
+            "theatre": "theater",
+            "subtitles": "captions",
+            "prev": "previous",
+            "skip": "skip_ad",
+            "reload": "refresh",
+        }
+        act = act_aliases.get(action.strip().lower(), action.strip().lower())
+        yt_media_actions = {
+            "pause", "stop", "play", "resume", "mute", "unmute", "close",
+            "fullscreen", "exit_fullscreen", "theater", "captions",
+            "like", "dislike", "subscribe", "unsubscribe", "next", "previous",
+            "skip_ad", "volume_up", "volume_down",
+        }
         pick_hint = tab_id
-        if not pick_hint and act in ("pause", "stop", "play", "resume", "mute", "unmute", "close"):
+        if not pick_hint and act in yt_media_actions:
             pick_hint = "youtube"
         tab = await self._pick_tab(pick_hint, exclude_jennifer=True)
         if not tab and pick_hint and not tab_id:
@@ -553,14 +620,7 @@ class BrowserConnector:
             if not info.get("found"):
                 return {"ok": False, "error": f"Could not find clickable element matching '{target}' on this tab."}
             x, y = float(info["x"]), float(info["y"])
-            async with websockets.connect(ws_url, open_timeout=4.0) as ws:
-                for step_id, etype in enumerate(("mouseMoved", "mousePressed", "mouseReleased"), start=1):
-                    params: dict[str, Any] = {"type": etype, "x": x, "y": y}
-                    if etype != "mouseMoved":
-                        params["button"] = "left"
-                        params["clickCount"] = 1
-                    await ws.send(json.dumps({"id": step_id, "method": "Input.dispatchMouseEvent", "params": params}))
-                    await asyncio.wait_for(ws.recv(), timeout=3.0)
+            await self._cdp_click_point(ws_url, x, y)
             await asyncio.sleep(1.8)
             snap = await self._read_tab_snapshot(ws_url)
             return {
@@ -573,7 +633,166 @@ class BrowserConnector:
                 "text_preview": snap.get("text", ""),
             }
 
-        return {"ok": False, "error": f"Unknown action '{action}'. Use read, search, click, scroll, pause, stop, play, mute, or close."}
+        if act == "fullscreen":
+            is_fs = await self._cdp_eval(ws_url, "Boolean(document.fullscreenElement)")
+            if is_fs:
+                return {"ok": True, "cdp_connected": True, "action": "fullscreen", "already": True, "tab_id": tab["id"], "title": tab.get("title", "")}
+            btn = await self._cdp_click_selectors(
+                ws_url,
+                [
+                    "button.ytp-fullscreen-button",
+                    "button[aria-label*='Full screen' i]",
+                    "button[title*='Full screen' i]",
+                    "button[aria-label*='Fullscreen' i]",
+                ],
+            )
+            if not btn.get("found"):
+                await self._cdp_eval(
+                    ws_url,
+                    "(() => { const v = document.querySelector('video'); if (v && v.requestFullscreen) { v.requestFullscreen().catch(()=>{}); return true; } return false; })()",
+                )
+            return {"ok": True, "cdp_connected": True, "action": "fullscreen", "clicked": btn.get("label") or "fullscreen", "tab_id": tab["id"], "title": tab.get("title", "")}
+
+        if act == "exit_fullscreen":
+            is_fs = await self._cdp_eval(ws_url, "Boolean(document.fullscreenElement)")
+            if is_fs:
+                btn = await self._cdp_click_selectors(
+                    ws_url,
+                    ["button.ytp-fullscreen-button", "button[aria-label*='Exit full screen' i]"],
+                )
+                if not btn.get("found"):
+                    await self._cdp_eval(ws_url, "document.exitFullscreen && document.exitFullscreen().catch(()=>{})")
+            return {"ok": True, "cdp_connected": True, "action": "exit_fullscreen", "tab_id": tab["id"], "title": tab.get("title", "")}
+
+        if act == "like":
+            btn = await self._cdp_click_selectors(
+                ws_url,
+                [
+                    "like-button-view-model button",
+                    "#segmented-like-button button",
+                    "button[aria-label*='like this video' i]",
+                    "ytd-toggle-button-renderer button[aria-label*='like' i]",
+                ],
+                skip_if_pressed=True,
+            )
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "like", "error": "Could not find the Like button on this tab."}
+            return {
+                "ok": True,
+                "cdp_connected": True,
+                "action": "like",
+                "already": bool(btn.get("already")),
+                "clicked": btn.get("label") or "Like",
+                "tab_id": tab["id"],
+                "title": tab.get("title", ""),
+            }
+
+        if act == "dislike":
+            btn = await self._cdp_click_selectors(
+                ws_url,
+                [
+                    "dislike-button-view-model button",
+                    "#segmented-dislike-button button",
+                    "button[aria-label*='Dislike this video' i]",
+                ],
+                skip_if_pressed=True,
+            )
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "dislike", "error": "Could not find the Dislike button on this tab."}
+            return {"ok": True, "cdp_connected": True, "action": "dislike", "already": bool(btn.get("already")), "clicked": btn.get("label") or "Dislike", "tab_id": tab["id"]}
+
+        if act == "subscribe":
+            btn = await self._cdp_click_selectors(
+                ws_url,
+                [
+                    "#subscribe-button button",
+                    "ytd-subscribe-button-renderer button",
+                    "button[aria-label*='Subscribe to' i]",
+                ],
+                skip_if_label_contains=("subscribed", "unsubscribe"),
+            )
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "subscribe", "error": "Could not find the Subscribe button on this tab."}
+            return {
+                "ok": True,
+                "cdp_connected": True,
+                "action": "subscribe",
+                "already": bool(btn.get("already")),
+                "clicked": btn.get("label") or "Subscribe",
+                "tab_id": tab["id"],
+                "title": tab.get("title", ""),
+            }
+
+        if act == "unsubscribe":
+            btn = await self._cdp_click_selectors(
+                ws_url,
+                [
+                    "#subscribe-button button[aria-label*='Unsubscribe' i]",
+                    "ytd-subscribe-button-renderer button[aria-label*='Unsubscribe' i]",
+                ],
+            )
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "unsubscribe", "error": "Channel does not appear to be subscribed on this tab."}
+            return {"ok": True, "cdp_connected": True, "action": "unsubscribe", "clicked": btn.get("label") or "Unsubscribe", "tab_id": tab["id"]}
+
+        if act == "next":
+            btn = await self._cdp_click_selectors(ws_url, ["a.ytp-next-button", "button.ytp-next-button", "[aria-label*='Next' i]"])
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "next", "error": "No Next video button found on this tab."}
+            return {"ok": True, "cdp_connected": True, "action": "next", "clicked": btn.get("label") or "Next", "tab_id": tab["id"]}
+
+        if act == "previous":
+            btn = await self._cdp_click_selectors(ws_url, ["a.ytp-prev-button", "button.ytp-prev-button", "[aria-label*='Previous' i]"])
+            if not btn.get("found"):
+                await self._cdp_eval(ws_url, "window.history.back(); true")
+            return {"ok": True, "cdp_connected": True, "action": "previous", "tab_id": tab["id"]}
+
+        if act == "skip_ad":
+            btn = await self._cdp_click_selectors(ws_url, ["button.ytp-skip-ad-button", "button.ytp-ad-skip-button", "button.ytp-ad-skip-button-modern"])
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "skip_ad", "error": "No skippable ad button is currently visible."}
+            return {"ok": True, "cdp_connected": True, "action": "skip_ad", "clicked": btn.get("label") or "Skip Ad", "tab_id": tab["id"]}
+
+        if act == "theater":
+            btn = await self._cdp_click_selectors(ws_url, ["button.ytp-size-button"])
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "theater", "error": "Theater mode button not found on this tab."}
+            return {"ok": True, "cdp_connected": True, "action": "theater", "clicked": btn.get("label") or "Theater mode", "tab_id": tab["id"]}
+
+        if act == "captions":
+            btn = await self._cdp_click_selectors(ws_url, ["button.ytp-subtitles-button"])
+            if not btn.get("found"):
+                return {"ok": False, "cdp_connected": True, "action": "captions", "error": "Captions button not found on this tab."}
+            return {"ok": True, "cdp_connected": True, "action": "captions", "clicked": btn.get("label") or "Captions", "tab_id": tab["id"]}
+
+        if act in ("volume_up", "volume_down"):
+            delta = 0.15 if act == "volume_up" else -0.15
+            vol = await self._cdp_eval(
+                ws_url,
+                f"(() => {{ const ms = document.querySelectorAll('video, audio'); let last = null; ms.forEach(m => {{ if ({str(act == 'volume_up').lower()}) m.muted = false; m.volume = Math.max(0, Math.min(1, (m.volume ?? 1) + ({delta}))); last = Math.round(m.volume * 100); }}); return last; }})()",
+            )
+            return {"ok": True, "cdp_connected": True, "action": act, "volume_percent": vol, "tab_id": tab["id"]}
+
+        if act == "refresh":
+            await self._cdp_eval(ws_url, "window.location.reload(); true")
+            return {"ok": True, "cdp_connected": True, "action": "refresh", "tab_id": tab["id"]}
+
+        if act == "back":
+            await self._cdp_eval(ws_url, "window.history.back(); true")
+            return {"ok": True, "cdp_connected": True, "action": "back", "tab_id": tab["id"]}
+
+        if act == "forward":
+            await self._cdp_eval(ws_url, "window.history.forward(); true")
+            return {"ok": True, "cdp_connected": True, "action": "forward", "tab_id": tab["id"]}
+
+        return {
+            "ok": False,
+            "error": (
+                f"Unknown action '{action}'. Use read, search, click, scroll, pause, stop, play, resume, mute, unmute, "
+                "fullscreen, exit_fullscreen, like, dislike, subscribe, unsubscribe, next, previous, skip_ad, theater, captions, "
+                "volume_up, volume_down, refresh, back, forward, or close."
+            ),
+        }
 
     async def chrome_navigate_and_read(
         self, url_or_query: str, wait_seconds: float = 2.5, reuse_tab: bool = True
