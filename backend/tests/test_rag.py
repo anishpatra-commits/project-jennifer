@@ -252,10 +252,14 @@ def test_commands_never_hijacked_by_auto_rag_and_youtube_actions_execute(tmp_pat
         "remind me to submit the lab report",
         "skip the ad and volume up",
         "clear chat history",
+        "what he messaged check in whatsapp",
     ]
     for cmd in action_prompts:
         assert classify_intent(cmd) == "action", f"Expected action for: {cmd}"
         assert should_run_rag(cmd) is False, f"Should not trigger RAG for: {cmd}"
+
+    assert classify_intent("I was talking to another ai earlier") == "casual"
+    assert should_run_rag("I was talking to another ai earlier") is False
 
     rag_prompts = [
         "What is the quarterly revenue target in the Q4 Launch Plan?",

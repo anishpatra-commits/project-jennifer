@@ -56,6 +56,8 @@ _QUESTION_LEAD_RE = re.compile(
 _PERSONAL_TOOL_QUESTION_RE = re.compile(
     r"\b(?:"
     r"(?:my|our)\s+(?:calendar|schedule|checklist|tasks?|todo|agenda|drive|emails?|inbox|gmail|whatsapp|messages?|youtube\s+channel|reminders?|exams?|projects?|files?|desktop|documents|downloads)|"
+    r"(?:in|on|from|to|via|over|check)\s+(?:whatsapp|gmail|inbox|telegram|slack|sms|google\s+drive|google\s+calendar|chrome\s+tabs?|youtube\s+studio)|"
+    r"(?:messaged|texted|emailed|replied)\b.*\b(?:whatsapp|gmail|email|sms|inbox)|"
     r"did\s+you\s+(?:remember|save|note)|do\s+you\s+remember|"
     r"tabs\s+(?:are\s+)?open|open\s+tabs"
     r")\b",
@@ -130,9 +132,6 @@ def classify_intent(message: str) -> Literal["action", "casual", "rag"]:
     if low in _CASUAL_EXACT:
         return "casual"
 
-    if re.match(r"^i\s+(?:prefer|like|love|hate|study|work|feel|am|live)\b", low):
-        return "casual"
-
     stripped = _strip_polite_prefixes(raw)
     stripped_low = stripped.lower()
 
@@ -149,6 +148,12 @@ def classify_intent(message: str) -> Literal["action", "casual", "rag"]:
         clean_clause = _strip_polite_prefixes(clause)
         if _CLAUSE_ACTION_START_RE.match(clean_clause):
             return "action"
+
+    if re.match(
+        r"^i(?:'m|'ve|'ll|'d|\s+(?:am|was|were|have|had|did|do|prefer|like|love|hate|study|work|feel|live|think|need|want|miss|went|talked|got))\b",
+        low,
+    ):
+        return "casual"
 
     if len(low.split()) <= 2:
         return "casual"

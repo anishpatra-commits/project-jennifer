@@ -10,6 +10,14 @@ Designed around zero-paid-API-key defaults, Jennifer combines cloud inference (*
 
 ## Visual Showcase
 
+### Video Demos
+| Interactive HUD & Command Execution Demo | Command Routing & Hybrid RAG Architecture |
+| :---: | :---: |
+| ![Jennifer HUD Live Demo](docs/videos/jennifer-hud-live-demo.gif)<br>[Watch HD MP4 (`jennifer-hud-live-demo.mp4`)](docs/videos/jennifer-hud-live-demo.mp4) | ![Jennifer Architecture Flow](docs/videos/jennifer-architecture-flow.gif)<br>[Watch HD MP4 (`jennifer-architecture-flow.mp4`)](docs/videos/jennifer-architecture-flow.mp4) |
+
+> **Full-Screen Holographic Loop:** The live cosmic backdrop video used in the HUD is included in [frontend/assets/jennifer-bg.mp4](frontend/assets/jennifer-bg.mp4).
+
+### Screenshots
 | Full-Screen Transparent HUD | Settings, Brain, RAG & OAuth Status |
 | :---: | :---: |
 | ![Jennifer HUD](docs/screenshots/dashboard-hud.png) | ![Settings Modal](docs/screenshots/settings-connections.png) |
@@ -57,12 +65,14 @@ project-jennifer/
 │   │   └── services/                   # Orchestrator, autonomy, emotion, memory, planner, studio
 │   ├── tests/
 │   │   ├── test_ultron_core.py         # 23 core, API, voice, autonomy, and connector tests
-│   │   ├── test_rag.py                 # 4 Hybrid RAG, watchdog, PII, and evaluation tests
+│   │   ├── test_rag.py                 # 5 Hybrid RAG, intent routing, watchdog, PII, and eval tests
 │   │   └── rag_eval_dataset.json       # Ragas-compatible starter evaluation dataset
 │   └── requirements.txt
 ├── frontend/                           # Zero-build Liquid Glass SPA (index.html, styles.css, app.js)
 ├── whatsapp-bridge/                    # Node.js Baileys bridge (:3001)
-├── docs/screenshots/                   # Sanitized HUD & Settings screenshots
+├── docs/
+│   ├── screenshots/                    # Sanitized HUD & Settings screenshots
+│   └── videos/                         # Demo showcase MP4 videos & animated README previews
 ├── JENNIFER_AUDIT_REPORT.md / .pdf     # Complete QA & AI Systems audit (75/100 baseline)
 ├── SECURITY.md                         # Privacy architecture, threat boundaries & checklist
 ├── start_jennifer.bat                  # One-click Windows launcher (Ollama, WA Bridge, FastAPI, Chrome CDP)
@@ -101,12 +111,12 @@ In `backend/app/services/memory_service.py`, persisted memories follow a three-t
 ## Research Methodology & Verification
 
 1. **Non-Destructive End-to-End Audit:** Codebase wiring across all services, connectors, routes, and HUD controls was audited alongside live non-destructive execution telemetry (boot latency, port checks, live RAG refusal latency, RAM/VRAM measurement, and browser console verification).
-2. **Automated Verification Suite (`27 tests`):** Executed directly against the codebase after final edits:
+2. **Automated Verification Suite (`28 tests`):** Executed directly against the codebase after final edits:
    ```powershell
    cd backend
    ..\.venv\Scripts\python.exe -m pytest tests -v
    ```
-   - `tests/test_rag.py`: `4 passed` (local citation + metadata filtering, external web search fallback, live `watchdog` edit/delete sync, PII redaction + injection sandbox + evaluation).
+   - `tests/test_rag.py`: `5 passed` (local citation + metadata filtering, external web search fallback, live `watchdog` edit/delete sync, PII redaction + injection sandbox + evaluation, and command vs. Auto-RAG intent routing).
    - `tests/test_ultron_core.py`: `23 passed` (health/dashboard, memory/FTS5, checklist/schedule, Confirm-Before-Act, due reminders, HUD static UI, emotional state, tiered memory, diagrams, Google fallback, submissions, Gemini `429` -> Ollama failover, TTS sanitization, messaging hub webhook, browser guardrails, voice STT, content studio, file management).
 3. **Zero-Hallucination Baseline Check:** Verified live `/api/rag/query` against an unanswerable prompt returned `evidence_grade="insufficient"`, `local=0`, `web=0`, refusing to fabricate facts.
 
@@ -151,7 +161,7 @@ start_jennifer.bat
 cd backend
 ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-Open **http://127.0.0.1:8000/** in Chrome or Edge.
+Once the backend is running locally, launch Chrome or Edge on port `8000` to view your private local HUD.
 
 ---
 
